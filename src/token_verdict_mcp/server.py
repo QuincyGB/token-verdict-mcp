@@ -1,4 +1,4 @@
-"""MCP server (stdio) exposing Token Verdict as a single tool.
+"""MCP server (stdio) exposing Token Verdict as three tools.
 
 Run it with an MCP host (Claude Desktop, Cursor, any MCP client):
 
@@ -15,8 +15,14 @@ Configuration is entirely from the environment of whoever runs it:
     TOKEN_VERDICT_URL   Override the service base URL
                         (default: production).
     TOKEN_VERDICT_MAX_AMOUNT_UNITS
-                        Spend guard per call, in USDC micro-units
-                        (default 20000 = $0.02, the known price).
+                        Spend guard per /v1/verdict call, in USDC
+                        micro-units (default 20000 = $0.02).
+    TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS
+                        Spend guard per /v1/pre-trade call (default
+                        50000 = $0.05).
+    TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS
+                        Spend guard per /v1/batch-verdict call
+                        (default 200000 = $0.20).
 
 With no signer configured the tool never pays: it returns the parsed
 402 challenge as a structured error so the calling agent can see the
@@ -33,7 +39,9 @@ from mcp.types import ToolAnnotations
 
 from .client import (
     DEFAULT_BASE_URL,
+    DEFAULT_BATCH_MAX_AMOUNT_UNITS,
     DEFAULT_MAX_AMOUNT_UNITS,
+    DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS,
     PaymentRequiredError,
     TokenVerdictClient,
     TokenVerdictError,
@@ -47,11 +55,20 @@ _CHAINS = ("base", "ethereum", "solana")
 
 def build_client(env: dict | None = None) -> TokenVerdictClient:
     env = os.environ if env is None else env
-    max_units_raw = (env.get("TOKEN_VERDICT_MAX_AMOUNT_UNITS") or "").strip()
+    def _guard(name: str, default: int) -> int:
+        raw = (env.get(name) or "").strip()
+        return int(raw) if raw else default
+
     return TokenVerdictClient(
         base_url=(env.get("TOKEN_VERDICT_URL") or DEFAULT_BASE_URL),
         account=load_account_from_env(env),
-        max_amount_units=int(max_units_raw) if max_units_raw else DEFAULT_MAX_AMOUNT_UNITS,
+        max_amount_units=_guard("TOKEN_VERDICT_MAX_AMOUNT_UNITS", DEFAULT_MAX_AMOUNT_UNITS),
+        pre_trade_max_amount_units=_guard(
+            "TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS", DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS
+        ),
+        batch_max_amount_units=_guard(
+            "TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS", DEFAULT_BATCH_MAX_AMOUNT_UNITS
+        ),
     )
 
 
@@ -77,6 +94,46 @@ def run_verdict(
             "status": exc.status,
             "detail": exc.detail,
         }
+
+
+def _structured(call) -> dict[str, Any]:
+    try:
+        return call()
+    except PaymentRequiredError as exc:
+        return exc.structured_error()
+    except TokenVerdictError as exc:
+        return {"error": "upstream_error", "status": exc.status, "detail": exc.detail}
+
+
+def run_pre_trade(
+    token_address: str,
+    chain: str = "base",
+    wallet_address: str | None = None,
+    spender: str | None = None,
+    mode: str = "full",
+    client: TokenVerdictClient | None = None,
+) -> dict[str, Any]:
+    """Transport-free logic for the token_pre_trade tool."""
+    if chain not in _CHAINS:
+        return {"error": "invalid_chain", "detail": f"chain must be one of {_CHAINS}, got {chain!r}"}
+    if mode not in ("full", "compact"):
+        return {"error": "invalid_mode", "detail": f"mode must be 'full' or 'compact', got {mode!r}"}
+    client = client or build_client()
+    return _structured(lambda: client.get_pre_trade(token_address, chain, wallet_address, spender, mode))
+
+
+def run_batch_verdict(
+    token_addresses: list[str],
+    mode: str = "full",
+    client: TokenVerdictClient | None = None,
+) -> dict[str, Any]:
+    """Transport-free logic for the token_batch_verdict tool."""
+    if not token_addresses or len(token_addresses) > 25:
+        return {"error": "invalid_batch", "detail": "token_addresses must contain 1-25 addresses"}
+    if mode not in ("full", "compact"):
+        return {"error": "invalid_mode", "detail": f"mode must be 'full' or 'compact', got {mode!r}"}
+    client = client or build_client()
+    return _structured(lambda: client.get_batch_verdict(token_addresses, mode))
 
 
 # Annotations (all four hints, set to match the handler's real
@@ -110,6 +167,66 @@ def token_verdict(
         chain: Chain label — "base" (default), "ethereum", or "solana".
     """
     return run_verdict(address, chain)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    )
+)
+def token_pre_trade(
+    token_address: str,
+    chain: Literal["base", "ethereum", "solana"] = "base",
+    wallet_address: str | None = None,
+    spender: str | None = None,
+    mode: Literal["full", "compact"] = "full",
+) -> dict[str, Any]:
+    """Screen a planned trade before it executes: token + wallet + allowance legs in one call.
+
+    Calls Token Verdict (POST /v1/pre-trade, $0.05 USDC on Base via x402).
+    Combines the token risk verdict with, when a wallet is supplied,
+    wallet checks (sanctions, age, poisoning) and, when a spender is
+    also supplied, the allowance leg. Returns one decision plus the
+    per-leg detail (or, in compact mode, the decision, the worst leg,
+    and one summary per leg).
+
+    Args:
+        token_address: Token contract address (0x...) the trade would buy or receive.
+        chain: Chain of the token leg — "base" (default), "ethereum", or "solana" (wallet legs are Base-only).
+        wallet_address: Optional Base wallet to check.
+        spender: Optional spender contract; with wallet_address adds the allowance leg.
+        mode: "full" (default) or "compact".
+    """
+    return run_pre_trade(token_address, chain, wallet_address, spender, mode)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    )
+)
+def token_batch_verdict(
+    token_addresses: list[str],
+    mode: Literal["full", "compact"] = "full",
+) -> dict[str, Any]:
+    """Get risk verdicts for up to 25 Base tokens in one call.
+
+    Calls Token Verdict (POST /v1/batch-verdict, $0.20 USDC on Base via
+    x402). Duplicates are screened once server-side. Full mode returns
+    every per-token verdict in full; compact mode returns per-token
+    address, symbol, verdict and score plus the summary counts.
+
+    Args:
+        token_addresses: 1-25 Base token contract addresses (0x...).
+        mode: "full" (default) or "compact".
+    """
+    return run_batch_verdict(token_addresses, mode)
 
 
 def main() -> None:

@@ -18,9 +18,13 @@ explained in plain English, and a written analyst take. It costs
 [x402 protocol](https://x402.org) — no accounts, no API keys; the
 payment is the authentication.
 
-## The tool
+## The tools
 
-**`token_verdict`** — one tool, the service's real contract:
+Three tools, one per priced route on the service (the verdict tool was
+the original; pre-trade and batch were added 2026-11-19 so the wrapper
+covers the stall's full route list):
+
+**`token_verdict`** — the service's core contract:
 
 | Input | Type | Notes |
 |---|---|---|
@@ -32,6 +36,17 @@ Output is the service's verdict JSON: `token`, `verdict`, `score`,
 derives from, so callers can re-check the math). Market-structure
 analysis only — honeypot simulation and holder concentration are not
 checked, and the product says so in every take.
+
+**`token_pre_trade`** — `POST /v1/pre-trade`, **$0.05**: screen a
+planned trade before it executes. Required `token_address`; optional
+`chain` (default `"base"`), `wallet_address` (adds the wallet leg:
+sanctions, age, poisoning), `spender` (with a wallet, adds the
+allowance leg), and `mode` (`"full"` default, or `"compact"`).
+
+**`token_batch_verdict`** — `POST /v1/batch-verdict`, **$0.20**:
+verdicts for 1–25 Base token addresses in one call (`token_addresses`,
+required; duplicates screened once server-side), with the same
+`mode` option.
 
 ## Install
 
@@ -56,7 +71,9 @@ package, and the package author never sees your key.
 | `AGENT_PRIVATE_KEY` | for paid calls | EVM private key (`0x...`) of a wallet holding USDC on Base. Used locally to sign the x402 EIP-3009 authorization. |
 | `AGENT_KEY_FILE` | alternative | Path to a file containing that key. |
 | `TOKEN_VERDICT_URL` | no | Service base URL override (default: production). |
-| `TOKEN_VERDICT_MAX_AMOUNT_UNITS` | no | Spend guard per call in USDC micro-units (default `20000` = $0.02, the known price). The client refuses to sign anything priced above it. |
+| `TOKEN_VERDICT_MAX_AMOUNT_UNITS` | no | Spend guard per verdict call in USDC micro-units (default `20000` = $0.02, the known price). The client refuses to sign anything priced above it. |
+| `TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS` | no | Spend guard per pre-trade call (default `50000` = $0.05). |
+| `TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS` | no | Spend guard per batch-verdict call (default `200000` = $0.20). |
 
 **Without a signer configured the tool never pays.** On a 402 it
 returns the parsed challenge as a structured error — `error:
@@ -126,7 +143,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-14 tests, all payments mocked (httpx `MockTransport`, throwaway signer
+All payments mocked (httpx `MockTransport`, throwaway signer
 generated at test time). The 402 fixture is the real challenge captured
 from production; the paid-flow test verifies the EIP-712 signature
 actually recovers to the signer address.
@@ -136,7 +153,7 @@ actually recovers to the signer address.
 - Your private key is read from your environment at runtime and used
   only to sign payment authorizations locally. It is never transmitted —
   the x402 payload contains a signature, not a key.
-- The spend guard caps any single call at the configured amount
-  (default: exactly the $0.02 price).
+- Each route has its own spend guard, capped at that route's known
+  price by default ($0.02 / $0.05 / $0.20).
 - Run this with a dedicated agent wallet holding only working funds,
   the same way you would fund any agent.

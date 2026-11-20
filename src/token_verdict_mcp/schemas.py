@@ -87,3 +87,54 @@ VERDICT_OUTPUT_SCHEMA = {
         },
     },
 }
+
+PRE_TRADE_INPUT_SCHEMA = {
+    "type": "object",
+    "required": ["token_address"],
+    "properties": {
+        "token_address": {
+            "type": "string",
+            "description": "Token contract address (0x...) the trade would buy or receive",
+        },
+        "chain": {
+            "type": "string",
+            "enum": ["base", "ethereum", "solana"],
+            "default": "base",
+            "description": "Chain of the token leg: base | ethereum | solana (wallet legs are Base-only)",
+        },
+        "wallet_address": {
+            "type": ["string", "null"],
+            "description": "Optional Base wallet to check (sanctions, age, poisoning)",
+        },
+        "spender": {
+            "type": ["string", "null"],
+            "description": "Optional spender contract; with wallet_address adds the allowance leg",
+        },
+        "mode": {
+            "type": "string",
+            "enum": ["full", "compact"],
+            "default": "full",
+            "description": "'full' returns every leg in full; 'compact' returns the decision, the worst leg, and one summary per leg",
+        },
+    },
+}
+
+BATCH_VERDICT_INPUT_SCHEMA = {
+    "type": "object",
+    "required": ["token_addresses"],
+    "properties": {
+        "token_addresses": {
+            "type": "array",
+            "items": {"type": "string"},
+            "minItems": 1,
+            "maxItems": 25,
+            "description": "1-25 Base token contract addresses (0x...); duplicates are screened once",
+        },
+        "mode": {
+            "type": "string",
+            "enum": ["full", "compact"],
+            "default": "full",
+            "description": "'full' returns every per-token verdict in full; 'compact' returns per-token address, symbol, verdict and score plus the summary counts",
+        },
+    },
+}

@@ -15,7 +15,21 @@ EXPECTED = {
         "destructiveHint": False,
         "idempotentHint": True,
         "openWorldHint": True,
-    }
+    },
+    # Same pure-read semantics as token_verdict: each settles its own
+    # x402 charge per call (a payment, not a state change).
+    "token_pre_trade": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    },
+    "token_batch_verdict": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    },
 }
 
 
