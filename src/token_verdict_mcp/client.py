@@ -41,17 +41,20 @@ DEFAULT_BASE_URL = "https://token-verdict-production.up.railway.app"
 VERDICT_PATH = "/v1/verdict"
 PRE_TRADE_PATH = "/v1/pre-trade"
 BATCH_VERDICT_PATH = "/v1/batch-verdict"
+SECOND_OPINION_PATH = "/v1/second-opinion"
 BASE_NETWORK = "eip155:8453"
 # Spend guard: Token Verdict costs 20000 units ($0.02). Refuse to sign for
 # anything above the configured cap (default: exactly the known price),
 # so a hostile or misconfigured endpoint cannot drain more per call.
 DEFAULT_MAX_AMOUNT_UNITS = 20_000
-# Per-route spend guards for the two routes added 2026-11-19 (fleet
-# audit vs fleet-status.json): pre-trade costs 50000 units ($0.05),
-# batch-verdict 200000 units ($0.20). Each route is capped at its own
-# known price, mirroring the list-smith-mcp per-route guard pattern.
-DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS = 50_000
-DEFAULT_BATCH_MAX_AMOUNT_UNITS = 200_000
+# Per-route spend guards, refreshed 2026-12-05 against the live fleet
+# registry (61 priced routes): pre-trade costs 30000 units ($0.03),
+# batch-verdict 100000 units ($0.10), second-opinion 30000 units
+# ($0.03). Each route is capped at its own known price, mirroring the
+# list-smith-mcp per-route guard pattern.
+DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS = 30_000
+DEFAULT_BATCH_MAX_AMOUNT_UNITS = 100_000
+DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS = 30_000
 
 TRANSFER_WITH_AUTHORIZATION_TYPES = {
     "TransferWithAuthorization": [
@@ -98,8 +101,9 @@ class PaymentRequiredError(Exception):
             "extensions": self.challenge.get("extensions"),
             "hint": (
                 "Token Verdict charges per call in USDC on Base (x402) "
-                "\u2014 $0.02 for /v1/verdict, $0.05 for /v1/pre-trade, "
-                "$0.20 for /v1/batch-verdict; see this challenge's "
+                "\u2014 $0.02 for /v1/verdict, $0.03 for /v1/pre-trade, "
+                "$0.10 for /v1/batch-verdict, $0.03 for "
+                "/v1/second-opinion; see this challenge's "
                 "accepts entry for the exact price of the route you "
                 "called. Configure AGENT_PRIVATE_KEY or AGENT_KEY_FILE "
                 "with an EVM wallet holding USDC on Base and the call "
@@ -262,6 +266,7 @@ class TokenVerdictClient:
         max_amount_units: int = DEFAULT_MAX_AMOUNT_UNITS,
         pre_trade_max_amount_units: int = DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS,
         batch_max_amount_units: int = DEFAULT_BATCH_MAX_AMOUNT_UNITS,
+        second_opinion_max_amount_units: int = DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
         timeout: float = 30.0,
     ):
         self.base_url = base_url.rstrip("/")
@@ -269,6 +274,7 @@ class TokenVerdictClient:
         self.max_amount_units = max_amount_units
         self.pre_trade_max_amount_units = pre_trade_max_amount_units
         self.batch_max_amount_units = batch_max_amount_units
+        self.second_opinion_max_amount_units = second_opinion_max_amount_units
         self._http = http or httpx.Client(timeout=timeout)
         self.last_receipt: dict | None = None
 
@@ -287,7 +293,7 @@ class TokenVerdictClient:
         spender: str | None = None,
         mode: str = "full",
     ) -> dict:
-        """POST /v1/pre-trade ($0.05): pre-trade screen combining the
+        """POST /v1/pre-trade ($0.03): pre-trade screen combining the
         token verdict with optional wallet/spender legs."""
         body: dict[str, Any] = {"token_address": token_address, "chain": chain, "mode": mode}
         if wallet_address is not None:
@@ -299,13 +305,22 @@ class TokenVerdictClient:
     def get_batch_verdict(
         self, token_addresses: list[str], mode: str = "full"
     ) -> dict:
-        """POST /v1/batch-verdict ($0.20): verdicts for 1-25 Base token
+        """POST /v1/batch-verdict ($0.10): verdicts for 1-25 Base token
         addresses in one call (duplicates screened once server-side)."""
         body = {"token_addresses": list(token_addresses), "mode": mode}
         return self._call_paid(BATCH_VERDICT_PATH, body, self.batch_max_amount_units)
 
+    def get_second_opinion(self, address: str, chain: str = "base") -> dict:
+        """POST /v1/second-opinion ($0.03): the standard verdict plus a
+        consensus second opinion on the same token."""
+        return self._call_paid(
+            SECOND_OPINION_PATH,
+            {"address": address, "chain": chain},
+            self.second_opinion_max_amount_units,
+        )
+
     def _call_paid(self, path: str, body: dict, max_amount_units: int) -> dict:
-        """The shared 402 -> sign -> retry flow for all three routes."""
+        """The shared 402 -> sign -> retry flow for all four routes."""
         url = self.base_url + path
         response = self._http.post(url, json=body)
         if response.status_code == 200:

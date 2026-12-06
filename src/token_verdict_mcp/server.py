@@ -1,4 +1,4 @@
-"""MCP server (stdio) exposing Token Verdict as three tools.
+"""MCP server (stdio) exposing Token Verdict as four tools.
 
 Run it with an MCP host (Claude Desktop, Cursor, any MCP client):
 
@@ -19,10 +19,13 @@ Configuration is entirely from the environment of whoever runs it:
                         micro-units (default 20000 = $0.02).
     TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS
                         Spend guard per /v1/pre-trade call (default
-                        50000 = $0.05).
+                        30000 = $0.03).
     TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS
                         Spend guard per /v1/batch-verdict call
-                        (default 200000 = $0.20).
+                        (default 100000 = $0.10).
+    TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS
+                        Spend guard per /v1/second-opinion call
+                        (default 30000 = $0.03).
 
 With no signer configured the tool never pays: it returns the parsed
 402 challenge as a structured error so the calling agent can see the
@@ -42,6 +45,7 @@ from .client import (
     DEFAULT_BATCH_MAX_AMOUNT_UNITS,
     DEFAULT_MAX_AMOUNT_UNITS,
     DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS,
+    DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
     PaymentRequiredError,
     TokenVerdictClient,
     TokenVerdictError,
@@ -68,6 +72,10 @@ def build_client(env: dict | None = None) -> TokenVerdictClient:
         ),
         batch_max_amount_units=_guard(
             "TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS", DEFAULT_BATCH_MAX_AMOUNT_UNITS
+        ),
+        second_opinion_max_amount_units=_guard(
+            "TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS",
+            DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
         ),
     )
 
@@ -120,6 +128,19 @@ def run_pre_trade(
         return {"error": "invalid_mode", "detail": f"mode must be 'full' or 'compact', got {mode!r}"}
     client = client or build_client()
     return _structured(lambda: client.get_pre_trade(token_address, chain, wallet_address, spender, mode))
+
+
+def run_second_opinion(
+    address: str, chain: str = "base", client: TokenVerdictClient | None = None
+) -> dict[str, Any]:
+    """Transport-free logic for the token_second_opinion tool."""
+    if chain not in _CHAINS:
+        return {
+            "error": "invalid_chain",
+            "detail": f"chain must be one of {_CHAINS}, got {chain!r}",
+        }
+    client = client or build_client()
+    return _structured(lambda: client.get_second_opinion(address, chain))
 
 
 def run_batch_verdict(
@@ -186,7 +207,7 @@ def token_pre_trade(
 ) -> dict[str, Any]:
     """Screen a planned trade before it executes: token + wallet + allowance legs in one call.
 
-    Calls Token Verdict (POST /v1/pre-trade, $0.05 USDC on Base via x402).
+    Calls Token Verdict (POST /v1/pre-trade, $0.03 USDC on Base via x402).
     Combines the token risk verdict with, when a wallet is supplied,
     wallet checks (sanctions, age, poisoning) and, when a spender is
     also supplied, the allowance leg. Returns one decision plus the
@@ -217,7 +238,7 @@ def token_batch_verdict(
 ) -> dict[str, Any]:
     """Get risk verdicts for up to 25 Base tokens in one call.
 
-    Calls Token Verdict (POST /v1/batch-verdict, $0.20 USDC on Base via
+    Calls Token Verdict (POST /v1/batch-verdict, $0.10 USDC on Base via
     x402). Duplicates are screened once server-side. Full mode returns
     every per-token verdict in full; compact mode returns per-token
     address, symbol, verdict and score plus the summary counts.
@@ -227,6 +248,31 @@ def token_batch_verdict(
         mode: "full" (default) or "compact".
     """
     return run_batch_verdict(token_addresses, mode)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    )
+)
+def token_second_opinion(
+    address: str, chain: Literal["base", "ethereum", "solana"] = "base"
+) -> dict[str, Any]:
+    """Get a second opinion on a token verdict: standard verdict plus consensus view.
+
+    Calls Token Verdict (POST /v1/second-opinion, $0.03 USDC on Base via
+    x402). Returns the standard verdict together with an independent
+    consensus second opinion, so a caller can see whether two reads of
+    the same token agree before acting on either.
+
+    Args:
+        address: Token contract address (0x...).
+        chain: Chain label — "base" (default), "ethereum", or "solana".
+    """
+    return run_second_opinion(address, chain)
 
 
 def main() -> None:

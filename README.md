@@ -20,7 +20,7 @@ payment is the authentication.
 
 ## The tools
 
-Three tools, one per priced route on the service (the verdict tool was
+Four tools, one per priced route on the service (the verdict tool was
 the original; pre-trade and batch were added 2026-11-19 so the wrapper
 covers the stall's full route list):
 
@@ -37,16 +37,23 @@ derives from, so callers can re-check the math). Market-structure
 analysis only — honeypot simulation and holder concentration are not
 checked, and the product says so in every take.
 
-**`token_pre_trade`** — `POST /v1/pre-trade`, **$0.05**: screen a
+**`token_pre_trade`** — `POST /v1/pre-trade`, **$0.03**: screen a
 planned trade before it executes. Required `token_address`; optional
 `chain` (default `"base"`), `wallet_address` (adds the wallet leg:
 sanctions, age, poisoning), `spender` (with a wallet, adds the
 allowance leg), and `mode` (`"full"` default, or `"compact"`).
 
-**`token_batch_verdict`** — `POST /v1/batch-verdict`, **$0.20**:
+**`token_batch_verdict`** — `POST /v1/batch-verdict`, **$0.10**:
 verdicts for 1–25 Base token addresses in one call (`token_addresses`,
 required; duplicates screened once server-side), with the same
 `mode` option.
+
+**`token_second_opinion`** — `POST /v1/second-opinion`, **$0.03**:
+the standard verdict for one token plus an independent consensus
+second opinion, so a caller can see whether two reads agree before
+acting on either. Same inputs as `token_verdict` (`address`,
+optional `chain`). Added 2026-12-05 (package 0.1.5) when the wrapper
+was refreshed to the fleet's current 61-route registry.
 
 ## Install
 
@@ -72,8 +79,9 @@ package, and the package author never sees your key.
 | `AGENT_KEY_FILE` | alternative | Path to a file containing that key. |
 | `TOKEN_VERDICT_URL` | no | Service base URL override (default: production). |
 | `TOKEN_VERDICT_MAX_AMOUNT_UNITS` | no | Spend guard per verdict call in USDC micro-units (default `20000` = $0.02, the known price). The client refuses to sign anything priced above it. |
-| `TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS` | no | Spend guard per pre-trade call (default `50000` = $0.05). |
-| `TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS` | no | Spend guard per batch-verdict call (default `200000` = $0.20). |
+| `TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS` | no | Spend guard per pre-trade call (default `30000` = $0.03). |
+| `TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS` | no | Spend guard per batch-verdict call (default `100000` = $0.10). |
+| `TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS` | no | Spend guard per second-opinion call (default `30000` = $0.03). |
 
 **Without a signer configured the tool never pays.** On a 402 it
 returns the parsed challenge as a structured error — `error:
@@ -154,6 +162,6 @@ actually recovers to the signer address.
   only to sign payment authorizations locally. It is never transmitted —
   the x402 payload contains a signature, not a key.
 - Each route has its own spend guard, capped at that route's known
-  price by default ($0.02 / $0.05 / $0.20).
+  price by default ($0.02 / $0.03 / $0.10 / $0.03).
 - Run this with a dedicated agent wallet holding only working funds,
   the same way you would fund any agent.
