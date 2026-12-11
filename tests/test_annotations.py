@@ -30,13 +30,6 @@ EXPECTED = {
         "idempotentHint": True,
         "openWorldHint": True,
     },
-    # Added 2026-12-05 (0.1.5): same pure-read semantics.
-    "token_second_opinion": {
-        "readOnlyHint": True,
-        "destructiveHint": False,
-        "idempotentHint": True,
-        "openWorldHint": True,
-    },
     "token_verdict_watch": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 }
 

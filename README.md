@@ -20,9 +20,8 @@ payment is the authentication.
 
 ## The tools
 
-Four tools, one per priced route on the service (the verdict tool was
-the original; pre-trade and batch were added 2026-11-19 so the wrapper
-covers the stall's full route list):
+Four tools, one per priced route on the service (2026-12-11 route
+prune):
 
 **`token_verdict`** — the service's core contract:
 
@@ -48,12 +47,7 @@ verdicts for 1–25 Base token addresses in one call (`token_addresses`,
 required; duplicates screened once server-side), with the same
 `mode` option.
 
-**`token_second_opinion`** — `POST /v1/second-opinion`, **$0.03**:
-the standard verdict for one token plus an independent consensus
-second opinion, so a caller can see whether two reads agree before
-acting on either. Same inputs as `token_verdict` (`address`,
-optional `chain`). Added 2026-12-05 (package 0.1.5) when the wrapper
-was refreshed to the fleet's current 61-route registry.
+**`token_verdict_watch`** — `POST /v1/verdict-watch`, $0.03: first call stores a baseline, later calls return only what changed plus the current verdict. Default host is the verdictrow.com name.
 
 ## Install
 
@@ -81,7 +75,7 @@ package, and the package author never sees your key.
 | `TOKEN_VERDICT_MAX_AMOUNT_UNITS` | no | Spend guard per verdict call in USDC micro-units (default `20000` = $0.02, the known price). The client refuses to sign anything priced above it. |
 | `TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS` | no | Spend guard per pre-trade call (default `30000` = $0.03). |
 | `TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS` | no | Spend guard per batch-verdict call (default `100000` = $0.10). |
-| `TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS` | no | Spend guard per second-opinion call (default `30000` = $0.03). |
+| `TOKEN_VERDICT_VERDICT_WATCH_MAX_AMOUNT_UNITS` | no | Spend guard per verdict-watch call (default `30000` = $0.03). |
 
 **Without a signer configured the tool never pays.** On a 402 it
 returns the parsed challenge as a structured error — `error:
@@ -165,7 +159,3 @@ actually recovers to the signer address.
   price by default ($0.02 / $0.03 / $0.10 / $0.03).
 - Run this with a dedicated agent wallet holding only working funds,
   the same way you would fund any agent.
-
-## Route added in this candidate
-
-`token_verdict_watch` — `POST /v1/verdict-watch`, $0.03: first call stores a baseline, later calls return only what changed plus the current verdict. Default host is the verdictrow.com name.

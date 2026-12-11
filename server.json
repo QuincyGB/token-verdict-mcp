@@ -52,14 +52,6 @@
         },
         {
           "default": "30000",
-          "description": "Spend guard per second-opinion call in USDC micro-units (default 30000 = $0.03, the live price).",
-          "format": "number",
-          "isRequired": false,
-          "isSecret": false,
-          "name": "TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS"
-        },
-        {
-          "default": "30000",
           "description": "Spend guard per verdict-watch call in USDC micro-units (default 30000 = $0.03, the live price).",
           "format": "number",
           "isRequired": false,
@@ -72,7 +64,7 @@
       "transport": {
         "type": "stdio"
       },
-      "version": "0.1.6"
+      "version": "0.2.0"
     }
   ],
   "repository": {
@@ -80,5 +72,5 @@
     "url": "https://github.com/QuincyGB/token-verdict-mcp"
   },
   "title": "Token Verdict",
-  "version": "0.1.6"
+  "version": "0.2.0"
 }

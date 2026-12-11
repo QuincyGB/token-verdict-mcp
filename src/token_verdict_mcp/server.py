@@ -1,4 +1,4 @@
-"""MCP server (stdio) exposing Token Verdict as five tools.
+"""MCP server (stdio) exposing Token Verdict as four tools.
 
 Run it with an MCP host (Claude Desktop, Cursor, any MCP client):
 
@@ -23,8 +23,8 @@ Configuration is entirely from the environment of whoever runs it:
     TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS
                         Spend guard per /v1/batch-verdict call
                         (default 100000 = $0.10).
-    TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS
-                        Spend guard per /v1/second-opinion call
+    TOKEN_VERDICT_VERDICT_WATCH_MAX_AMOUNT_UNITS
+                        Spend guard per /v1/verdict-watch call
                         (default 30000 = $0.03).
 
 With no signer configured the tool never pays: it returns the parsed
@@ -45,7 +45,6 @@ from .client import (
     DEFAULT_BATCH_MAX_AMOUNT_UNITS,
     DEFAULT_MAX_AMOUNT_UNITS,
     DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS,
-    DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
     DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS,
     PaymentRequiredError,
     TokenVerdictClient,
@@ -73,11 +72,6 @@ def build_client(env: dict | None = None) -> TokenVerdictClient:
         ),
         batch_max_amount_units=_guard(
             "TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS", DEFAULT_BATCH_MAX_AMOUNT_UNITS
-        ),
-        second_opinion_max_amount_units=_guard(
-            "TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS",
-            DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
-    DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS,
         ),
         verdict_watch_max_amount_units=_guard(
             "TOKEN_VERDICT_VERDICT_WATCH_MAX_AMOUNT_UNITS",
@@ -134,19 +128,6 @@ def run_pre_trade(
         return {"error": "invalid_mode", "detail": f"mode must be 'full' or 'compact', got {mode!r}"}
     client = client or build_client()
     return _structured(lambda: client.get_pre_trade(token_address, chain, wallet_address, spender, mode))
-
-
-def run_second_opinion(
-    address: str, chain: str = "base", client: TokenVerdictClient | None = None
-) -> dict[str, Any]:
-    """Transport-free logic for the token_second_opinion tool."""
-    if chain not in _CHAINS:
-        return {
-            "error": "invalid_chain",
-            "detail": f"chain must be one of {_CHAINS}, got {chain!r}",
-        }
-    client = client or build_client()
-    return _structured(lambda: client.get_second_opinion(address, chain))
 
 
 def run_batch_verdict(
@@ -254,31 +235,6 @@ def token_batch_verdict(
         mode: "full" (default) or "compact".
     """
     return run_batch_verdict(token_addresses, mode)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=True,
-        destructiveHint=False,
-        idempotentHint=True,
-        openWorldHint=True,
-    )
-)
-def token_second_opinion(
-    address: str, chain: Literal["base", "ethereum", "solana"] = "base"
-) -> dict[str, Any]:
-    """Get a second opinion on a token verdict: standard verdict plus consensus view.
-
-    Calls Token Verdict (POST /v1/second-opinion, $0.03 USDC on Base via
-    x402). Returns the standard verdict together with an independent
-    consensus second opinion, so a caller can see whether two reads of
-    the same token agree before acting on either.
-
-    Args:
-        address: Token contract address (0x...).
-        chain: Chain label — "base" (default), "ethereum", or "solana".
-    """
-    return run_second_opinion(address, chain)
 
 
 def run_verdict_watch(address: str, chain: str = "base", client: TokenVerdictClient | None = None) -> dict[str, Any]:

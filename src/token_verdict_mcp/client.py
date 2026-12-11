@@ -41,21 +41,19 @@ DEFAULT_BASE_URL = "https://token-verdict.verdictrow.com"
 VERDICT_PATH = "/v1/verdict"
 PRE_TRADE_PATH = "/v1/pre-trade"
 BATCH_VERDICT_PATH = "/v1/batch-verdict"
-SECOND_OPINION_PATH = "/v1/second-opinion"
 VERDICT_WATCH_PATH = "/v1/verdict-watch"
 BASE_NETWORK = "eip155:8453"
 # Spend guard: Token Verdict costs 20000 units ($0.02). Refuse to sign for
 # anything above the configured cap (default: exactly the known price),
 # so a hostile or misconfigured endpoint cannot drain more per call.
 DEFAULT_MAX_AMOUNT_UNITS = 20_000
-# Per-route spend guards, refreshed 2026-12-05 against the live fleet
-# registry (61 priced routes): pre-trade costs 30000 units ($0.03),
-# batch-verdict 100000 units ($0.10), second-opinion 30000 units
-# ($0.03). Each route is capped at its own known price, mirroring the
+# Per-route spend guards (2026-12-11 route prune; four priced routes):
+# pre-trade costs 30000 units ($0.03), batch-verdict 100000 units
+# ($0.10), verdict-watch 30000 units ($0.03). Each route is capped at
+# its own known price, mirroring the
 # list-smith-mcp per-route guard pattern.
 DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS = 30_000
 DEFAULT_BATCH_MAX_AMOUNT_UNITS = 100_000
-DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS = 30_000
 DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS = 30_000
 
 TRANSFER_WITH_AUTHORIZATION_TYPES = {
@@ -105,7 +103,7 @@ class PaymentRequiredError(Exception):
                 "Token Verdict charges per call in USDC on Base (x402) "
                 "\u2014 $0.02 for /v1/verdict, $0.03 for /v1/pre-trade, "
                 "$0.10 for /v1/batch-verdict, $0.03 for "
-                "/v1/second-opinion; see this challenge's "
+                "/v1/verdict-watch; see this challenge's "
                 "accepts entry for the exact price of the route you "
                 "called. Configure AGENT_PRIVATE_KEY or AGENT_KEY_FILE "
                 "with an EVM wallet holding USDC on Base and the call "
@@ -268,7 +266,6 @@ class TokenVerdictClient:
         max_amount_units: int = DEFAULT_MAX_AMOUNT_UNITS,
         pre_trade_max_amount_units: int = DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS,
         batch_max_amount_units: int = DEFAULT_BATCH_MAX_AMOUNT_UNITS,
-        second_opinion_max_amount_units: int = DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
         verdict_watch_max_amount_units: int = DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS,
         timeout: float = 30.0,
     ):
@@ -277,7 +274,6 @@ class TokenVerdictClient:
         self.max_amount_units = max_amount_units
         self.pre_trade_max_amount_units = pre_trade_max_amount_units
         self.batch_max_amount_units = batch_max_amount_units
-        self.second_opinion_max_amount_units = second_opinion_max_amount_units
         self.verdict_watch_max_amount_units = verdict_watch_max_amount_units
         self._http = http or httpx.Client(timeout=timeout)
         self.last_receipt: dict | None = None
@@ -314,14 +310,6 @@ class TokenVerdictClient:
         body = {"token_addresses": list(token_addresses), "mode": mode}
         return self._call_paid(BATCH_VERDICT_PATH, body, self.batch_max_amount_units)
 
-    def get_second_opinion(self, address: str, chain: str = "base") -> dict:
-        """POST /v1/second-opinion ($0.03): the standard verdict plus a
-        consensus second opinion on the same token."""
-        return self._call_paid(
-            SECOND_OPINION_PATH,
-            {"address": address, "chain": chain},
-            self.second_opinion_max_amount_units,
-        )
 
     def get_verdict_watch(self, address: str, chain: str = "base") -> dict:
         """POST /v1/verdict-watch ($0.03): first call stores a baseline,
@@ -333,7 +321,7 @@ class TokenVerdictClient:
         )
 
     def _call_paid(self, path: str, body: dict, max_amount_units: int) -> dict:
-        """The shared 402 -> sign -> retry flow for all five routes."""
+        """The shared 402 -> sign -> retry flow for all four routes."""
         url = self.base_url + path
         response = self._http.post(url, json=body)
         if response.status_code == 200:
