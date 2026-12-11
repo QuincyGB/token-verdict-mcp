@@ -1,4 +1,4 @@
-"""MCP server (stdio) exposing Token Verdict as four tools.
+"""MCP server (stdio) exposing Token Verdict as five tools.
 
 Run it with an MCP host (Claude Desktop, Cursor, any MCP client):
 
@@ -46,6 +46,7 @@ from .client import (
     DEFAULT_MAX_AMOUNT_UNITS,
     DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS,
     DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
+    DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS,
     PaymentRequiredError,
     TokenVerdictClient,
     TokenVerdictError,
@@ -76,6 +77,11 @@ def build_client(env: dict | None = None) -> TokenVerdictClient:
         second_opinion_max_amount_units=_guard(
             "TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS",
             DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
+    DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS,
+        ),
+        verdict_watch_max_amount_units=_guard(
+            "TOKEN_VERDICT_VERDICT_WATCH_MAX_AMOUNT_UNITS",
+            DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS,
         ),
     )
 
@@ -273,6 +279,24 @@ def token_second_opinion(
         chain: Chain label — "base" (default), "ethereum", or "solana".
     """
     return run_second_opinion(address, chain)
+
+
+def run_verdict_watch(address: str, chain: str = "base", client: TokenVerdictClient | None = None) -> dict[str, Any]:
+    """Transport-free logic for the token_verdict_watch tool."""
+    if chain not in _CHAINS:
+        return {"error": "invalid_chain", "detail": f"chain must be one of {_CHAINS}, got {chain!r}"}
+    client = client or build_client()
+    return _structured(lambda: client.get_verdict_watch(address, chain))
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True))
+def token_verdict_watch(address: str, chain: Literal["base", "ethereum", "solana"] = "base") -> dict[str, Any]:
+    """Watch one token's verdict (POST /v1/verdict-watch, $0.03 USDC on Base via x402).
+
+    The first call stores the current verdict as the baseline; later calls
+    return only what changed, plus the full current verdict.
+    """
+    return run_verdict_watch(address, chain)
 
 
 def main() -> None:

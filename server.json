@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "description": "MCP server for Token Verdict \u2014 pay-per-call token risk verdicts over x402 ($0.02 / $0.05 / $0.20 USDC on Base)",
+  "description": "Token Verdict MCP — x402 token risk verdicts on Base ($0.02 / $0.03 / $0.10)",
   "name": "io.github.QuincyGB/token-verdict-mcp",
   "packages": [
     {
@@ -35,20 +35,36 @@
           "name": "TOKEN_VERDICT_MAX_AMOUNT_UNITS"
         },
         {
-          "default": "50000",
-          "description": "Spend guard per pre-trade call in USDC micro-units (default 50000 = $0.05, the known price).",
+          "default": "30000",
+          "description": "Spend guard per pre-trade call in USDC micro-units (default 30000 = $0.03, the live price).",
           "format": "number",
           "isRequired": false,
           "isSecret": false,
           "name": "TOKEN_VERDICT_PRE_TRADE_MAX_AMOUNT_UNITS"
         },
         {
-          "default": "200000",
-          "description": "Spend guard per batch-verdict call in USDC micro-units (default 200000 = $0.20, the known price).",
+          "default": "100000",
+          "description": "Spend guard per batch-verdict call in USDC micro-units (default 100000 = $0.10, the live price).",
           "format": "number",
           "isRequired": false,
           "isSecret": false,
           "name": "TOKEN_VERDICT_BATCH_MAX_AMOUNT_UNITS"
+        },
+        {
+          "default": "30000",
+          "description": "Spend guard per second-opinion call in USDC micro-units (default 30000 = $0.03, the live price).",
+          "format": "number",
+          "isRequired": false,
+          "isSecret": false,
+          "name": "TOKEN_VERDICT_SECOND_OPINION_MAX_AMOUNT_UNITS"
+        },
+        {
+          "default": "30000",
+          "description": "Spend guard per verdict-watch call in USDC micro-units (default 30000 = $0.03, the live price).",
+          "format": "number",
+          "isRequired": false,
+          "isSecret": false,
+          "name": "TOKEN_VERDICT_VERDICT_WATCH_MAX_AMOUNT_UNITS"
         }
       ],
       "identifier": "token-verdict-mcp",
@@ -56,7 +72,7 @@
       "transport": {
         "type": "stdio"
       },
-      "version": "0.1.5"
+      "version": "0.1.6"
     }
   ],
   "repository": {
@@ -64,5 +80,5 @@
     "url": "https://github.com/QuincyGB/token-verdict-mcp"
   },
   "title": "Token Verdict",
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

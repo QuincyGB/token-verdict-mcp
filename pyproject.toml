@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "token-verdict-mcp"
-version = "0.1.5"
-description = "MCP server for Token Verdict — pay-per-call token risk verdicts over x402 ($0.02 / $0.05 / $0.20 USDC on Base)"
+version = "0.1.6"
+description = "MCP server for Token Verdict — pay-per-call token risk verdicts over x402 ($0.02 / $0.03 / $0.10 USDC on Base)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

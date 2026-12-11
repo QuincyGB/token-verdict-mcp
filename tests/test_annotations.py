@@ -37,6 +37,7 @@ EXPECTED = {
         "idempotentHint": True,
         "openWorldHint": True,
     },
+    "token_verdict_watch": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 }
 
 

@@ -2,7 +2,7 @@
   "x402Version": 2,
   "error": "Payment required",
   "resource": {
-    "url": "http://token-verdict-production.up.railway.app/v1/verdict",
+    "url": "http://token-verdict.verdictrow.com/v1/verdict",
     "description": "Send a token contract address, get a risk verdict. Returns SOLID / CAUTION / DANGER with a 0-100 score, six weighted market-structure signals (liquidity depth, volume churn, sell pressure, price action, trader breadth, pair age) and a written analyst take. Built for AI agents screening tokens before touching them. Use this when an agent is about to buy, swap, or route funds into a token and needs a fast risk screen first.",
     "mimeType": "application/json",
     "serviceName": "token-verdict",
@@ -20,7 +20,7 @@
       "network": "eip155:8453",
       "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       "amount": "20000",
-      "payTo": "0x097f9685D1e0752bF8B02d61E5Ce9be7eA0FBA7F",
+      "payTo": "0xb33552AD6a8Db13Da464674C40b90A82f80C79D5",
       "maxTimeoutSeconds": 300,
       "extra": {
         "name": "USD Coin",

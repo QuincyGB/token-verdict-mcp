@@ -165,3 +165,7 @@ actually recovers to the signer address.
   price by default ($0.02 / $0.03 / $0.10 / $0.03).
 - Run this with a dedicated agent wallet holding only working funds,
   the same way you would fund any agent.
+
+## Route added in this candidate
+
+`token_verdict_watch` — `POST /v1/verdict-watch`, $0.03: first call stores a baseline, later calls return only what changed plus the current verdict. Default host is the verdictrow.com name.

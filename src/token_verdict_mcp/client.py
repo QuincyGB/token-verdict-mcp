@@ -37,11 +37,12 @@ import httpx
 from eth_account import Account
 from eth_account.signers.local import LocalAccount
 
-DEFAULT_BASE_URL = "https://token-verdict-production.up.railway.app"
+DEFAULT_BASE_URL = "https://token-verdict.verdictrow.com"
 VERDICT_PATH = "/v1/verdict"
 PRE_TRADE_PATH = "/v1/pre-trade"
 BATCH_VERDICT_PATH = "/v1/batch-verdict"
 SECOND_OPINION_PATH = "/v1/second-opinion"
+VERDICT_WATCH_PATH = "/v1/verdict-watch"
 BASE_NETWORK = "eip155:8453"
 # Spend guard: Token Verdict costs 20000 units ($0.02). Refuse to sign for
 # anything above the configured cap (default: exactly the known price),
@@ -55,6 +56,7 @@ DEFAULT_MAX_AMOUNT_UNITS = 20_000
 DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS = 30_000
 DEFAULT_BATCH_MAX_AMOUNT_UNITS = 100_000
 DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS = 30_000
+DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS = 30_000
 
 TRANSFER_WITH_AUTHORIZATION_TYPES = {
     "TransferWithAuthorization": [
@@ -267,6 +269,7 @@ class TokenVerdictClient:
         pre_trade_max_amount_units: int = DEFAULT_PRE_TRADE_MAX_AMOUNT_UNITS,
         batch_max_amount_units: int = DEFAULT_BATCH_MAX_AMOUNT_UNITS,
         second_opinion_max_amount_units: int = DEFAULT_SECOND_OPINION_MAX_AMOUNT_UNITS,
+        verdict_watch_max_amount_units: int = DEFAULT_VERDICT_WATCH_MAX_AMOUNT_UNITS,
         timeout: float = 30.0,
     ):
         self.base_url = base_url.rstrip("/")
@@ -275,6 +278,7 @@ class TokenVerdictClient:
         self.pre_trade_max_amount_units = pre_trade_max_amount_units
         self.batch_max_amount_units = batch_max_amount_units
         self.second_opinion_max_amount_units = second_opinion_max_amount_units
+        self.verdict_watch_max_amount_units = verdict_watch_max_amount_units
         self._http = http or httpx.Client(timeout=timeout)
         self.last_receipt: dict | None = None
 
@@ -319,8 +323,17 @@ class TokenVerdictClient:
             self.second_opinion_max_amount_units,
         )
 
+    def get_verdict_watch(self, address: str, chain: str = "base") -> dict:
+        """POST /v1/verdict-watch ($0.03): first call stores a baseline,
+        later calls return only what changed plus the current verdict."""
+        return self._call_paid(
+            VERDICT_WATCH_PATH,
+            {"address": address, "chain": chain},
+            self.verdict_watch_max_amount_units,
+        )
+
     def _call_paid(self, path: str, body: dict, max_amount_units: int) -> dict:
-        """The shared 402 -> sign -> retry flow for all four routes."""
+        """The shared 402 -> sign -> retry flow for all five routes."""
         url = self.base_url + path
         response = self._http.post(url, json=body)
         if response.status_code == 200:

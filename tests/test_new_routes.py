@@ -4,7 +4,7 @@ Same discipline as test_client.py: ALL payments mocked via httpx
 MockTransport, throwaway signer, no network, no spend. The 402 fixture
 is the real verdict challenge; its $0.02 amount sits under both new
 routes' guards, which is fine for exercising the flow — the guard test
-uses the batch guard (200000) against a forged 250000 challenge.
+uses the batch guard (100000) against a forged 250000 challenge.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from token_verdict_mcp.server import run_batch_verdict, run_pre_trade
 FIXTURES = Path(__file__).parent / "fixtures"
 CHALLENGE = json.loads((FIXTURES / "payment_required.json").read_text())
 TOKEN = "0x2821d96B5FC81aEC3763340b375a846a89A3Ec1b"
-WALLET = "0x097f9685D1e0752bF8B02d61E5Ce9be7eA0FBA7F"
+WALLET = "0xb33552AD6a8Db13Da464674C40b90A82f80C79D5"
 
 
 def _req(url="https://example.test/v1/verdict"):
@@ -85,7 +85,7 @@ def test_batch_paid_flow_signs_and_retries():
 
 def test_batch_guard_refuses_overpriced_challenge():
     forged = json.loads(json.dumps(CHALLENGE))
-    forged["accepts"][0]["amount"] = "250000"  # $0.25 > $0.20 batch guard
+    forged["accepts"][0]["amount"] = "250000"  # $0.25 > $0.10 batch guard
     recorder = Recorder([challenge_response(forged)])
     client = mock_client(recorder, account=Account.create())
     with pytest.raises(PaymentRequiredError) as excinfo:
